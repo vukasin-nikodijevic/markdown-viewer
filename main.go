@@ -92,7 +92,8 @@ func buildPage(tabs []openTab) string {
 		}
 		titleJSON, _ := json.Marshal(filepath.Base(t.path))
 		htmlJSON, _ := json.Marshal(body)
-		fmt.Fprintf(&init, "[%d,%s,%s]", t.id, titleJSON, htmlJSON)
+		diffJSON, _ := json.Marshal(gitDiff(t.path))
+		fmt.Fprintf(&init, "[%d,%s,%s,%s]", t.id, titleJSON, htmlJSON, diffJSON)
 	}
 	init.WriteString("]);")
 	return strings.Replace(templateHTML, "/* INITIAL_TAB */", init.String(), 1)
@@ -216,6 +217,7 @@ func main() {
 		if err != nil {
 			return
 		}
+		diffJSON, _ := json.Marshal(gitDiff(path))
 		var ids []int64
 		mu.Lock()
 		for _, t := range tabs {
@@ -226,7 +228,7 @@ func main() {
 		mu.Unlock()
 		htmlJSON, _ := json.Marshal(body)
 		for _, id := range ids {
-			js := fmt.Sprintf("updateTabContent(%d, %s);", id, htmlJSON)
+			js := fmt.Sprintf("updateTabContent(%d, %s, %s);", id, htmlJSON, diffJSON)
 			w.Dispatch(func() { w.Eval(js) })
 		}
 	}
@@ -252,7 +254,8 @@ func main() {
 
 		titleJSON, _ := json.Marshal(filepath.Base(path))
 		htmlJSON, _ := json.Marshal(body)
-		js := fmt.Sprintf("addTab(%d, %s, %s);", id, titleJSON, htmlJSON)
+		diffJSON, _ := json.Marshal(gitDiff(path))
+		js := fmt.Sprintf("addTab(%d, %s, %s, %s);", id, titleJSON, htmlJSON, diffJSON)
 		w.Dispatch(func() { w.Eval(js) })
 	}
 
@@ -261,6 +264,12 @@ func main() {
 	})
 	w.Bind("closeViewer", func() {
 		w.Dispatch(func() { w.Terminate() })
+	})
+	// macOS: WKWebView ignores window.print(), so the page routes its print
+	// button here. On other platforms nativePrint is a no-op (JS uses
+	// window.print() there).
+	w.Bind("nativePrint", func() {
+		nativePrint()
 	})
 	w.Bind("tabClosed", func(id int64) {
 		mu.Lock()

@@ -16,6 +16,15 @@
   --color-link: #0969da;
   --color-code-bg: #eff1f3;
   --color-tab-hover: #eaeef2;
+  /* Diff view (GitHub palette) */
+  --diff-add-bg: #e6ffec;
+  --diff-add-num-bg: #d1f8d3;
+  --diff-add-fg: #1a7f37;
+  --diff-del-bg: #ffebe9;
+  --diff-del-num-bg: #ffd7d5;
+  --diff-del-fg: #cf222e;
+  --diff-hunk-bg: #ddf4ff;
+  --diff-hunk-fg: #0969da;
 }
 
 [data-theme="dark"] {
@@ -28,6 +37,14 @@
   --color-link: #4493f8;
   --color-code-bg: #282e33;
   --color-tab-hover: #1c2128;
+  --diff-add-bg: rgba(63, 185, 80, 0.15);
+  --diff-add-num-bg: rgba(63, 185, 80, 0.25);
+  --diff-add-fg: #3fb950;
+  --diff-del-bg: rgba(248, 81, 73, 0.15);
+  --diff-del-num-bg: rgba(248, 81, 73, 0.25);
+  --diff-del-fg: #f85149;
+  --diff-hunk-bg: rgba(56, 139, 253, 0.15);
+  --diff-hunk-fg: #79c0ff;
 }
 
 body {
@@ -62,6 +79,7 @@ body {
   justify-content: center;
 }
 .toolbar button:hover { background: var(--color-tab-hover); color: var(--color-fg); }
+.toolbar button.pressed { background: var(--color-tab-hover); color: var(--color-link); }
 .toolbar .zoom-label {
   font-size: 14px;
   color: var(--color-fg-muted);
@@ -123,6 +141,104 @@ body {
 /* Tab panels */
 .tab-panel { display: none; padding: 32px; }
 .tab-panel.active { display: block; }
+
+/* Per-tab views: markdown (primary) and diff (secondary). Only one is
+   visible at a time; the toolbar button toggles the active tab's view. */
+.tab-view { display: none; }
+.tab-view.active { display: block; }
+
+/* Diff view (GitHub-style unified diff) */
+.diff-view { max-width: 980px; margin: 0 auto; }
+.diff-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 6px 6px 0 0;
+  font-size: 14px;
+}
+.diff-file-name {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  color: var(--color-fg-muted);
+}
+.diff-stats {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+}
+.diff-stat-add { color: var(--diff-add-fg); }
+.diff-stat-del { color: var(--diff-del-fg); }
+
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--color-border);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 20px;
+  table-layout: auto;
+}
+.diff-table td { padding: 0; vertical-align: top; }
+.diff-num {
+  width: 1%;
+  min-width: 44px;
+  padding: 0 10px;
+  text-align: right;
+  color: var(--color-fg-muted);
+  border-right: 1px solid var(--color-border);
+  user-select: none;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.diff-line {
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.diff-row.add > td { background: var(--diff-add-bg); }
+.diff-row.add .diff-num { background: var(--diff-add-num-bg); }
+.diff-row.del > td { background: var(--diff-del-bg); }
+.diff-row.del .diff-num { background: var(--diff-del-num-bg); }
+.diff-hunk > td {
+  background: var(--diff-hunk-bg);
+  color: var(--diff-hunk-fg);
+  padding: 0 10px;
+  font-size: 12px;
+}
+.diff-nonl > td {
+  background: var(--color-bg-subtle);
+  color: var(--color-fg-muted);
+  font-style: italic;
+  font-size: 11px;
+  padding: 0 10px;
+}
+.diff-empty {
+  max-width: 980px;
+  margin: 48px auto;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--color-fg-muted);
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+}
+.diff-empty-title { font-size: 16px; font-weight: 600; color: var(--color-fg); margin-bottom: 4px; }
+.diff-empty-msg { font-size: 13px; }
 
 /* GitHub Flavored Markdown */
 .markdown-body {
@@ -422,6 +538,51 @@ body {
 
 mark.search-highlight { background: rgba(255, 200, 0, 0.4); color: inherit; border-radius: 2px; }
 mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
+
+/* Print: only the active tab's visible view is printed (the other tab
+   panels and all chrome are display:none already). Force the light palette
+   so a dark theme stays readable on paper, and undo the viewer zoom. */
+@media print {
+  @page { margin: 1.5cm; }
+
+  html[data-theme="dark"] {
+    --color-fg: #1f2328;
+    --color-fg-muted: #656d76;
+    --color-bg: #ffffff;
+    --color-bg-subtle: #f6f8fa;
+    --color-border: #d1d9e0;
+    --color-link: #0969da;
+    --color-code-bg: #eff1f3;
+    --diff-add-bg: #e6ffec;
+    --diff-add-num-bg: #d1f8d3;
+    --diff-add-fg: #1a7f37;
+    --diff-del-bg: #ffebe9;
+    --diff-del-num-bg: #ffd7d5;
+    --diff-del-fg: #cf222e;
+    --diff-hunk-bg: #ddf4ff;
+    --diff-hunk-fg: #0969da;
+  }
+
+  .tab-bar, .search-bar, .quick-index, .help-overlay { display: none !important; }
+  /* Beats the inline zoom set by applyZoom() */
+  #tabPanels { zoom: 1 !important; }
+  .tab-panel { padding: 0; }
+  .markdown-body { max-width: none; padding: 0; }
+  .diff-view, .diff-empty { max-width: none; }
+
+  /* Let overflowing content wrap instead of being clipped off the page */
+  .markdown-body pre { white-space: pre-wrap; word-wrap: break-word; overflow: visible; }
+  .markdown-body table { display: table; width: auto; max-width: 100%; overflow: visible; }
+
+  /* Keep diff colors on paper and rows intact across page breaks */
+  .diff-row.add > td, .diff-row.del > td, .diff-hunk > td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .diff-row { break-inside: avoid; }
+  .markdown-body h1, .markdown-body h2, .markdown-body h3,
+  .markdown-body h4, .markdown-body h5, .markdown-body h6 { break-after: avoid; }
+}
 </style>
 </head>
 <body>
@@ -431,7 +592,9 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
     <span class="zoom-label" id="zoomLabel">180%</span>
     <button onclick="zoomIn()" title="Zoom in (Ctrl++)">&#x2b;</button>
     <button onclick="zoomReset()" title="Reset zoom (Ctrl+0)">&#x21ba;</button>
+    <button onclick="toggleDiffView()" id="diffBtn" title="Toggle diff view for this tab (Ctrl+Shift+D)">&#x00B1;</button>
     <button onclick="toggleTheme()" id="themeBtn" title="Toggle theme (Ctrl+Shift+L)">&#x263e;</button>
+    <button onclick="printActiveTab()" title="Print this tab (Ctrl+P / Cmd+P on macOS)">&#x1F5B6;</button>
     <button onclick="openHelp()" title="Keyboard shortcuts (Ctrl+?)">?</button>
   </div>
 </div>
@@ -458,7 +621,9 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
       <tr><td><kbd>Ctrl</kbd> + <kbd>=</kbd></td><td>Zoom in</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>-</kbd></td><td>Zoom out</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>0</kbd></td><td>Reset zoom</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd></td><td>Toggle diff view (active tab)</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd></td><td>Toggle theme</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>P</kbd> (<kbd>Cmd</kbd> + <kbd>P</kbd> on macOS)</td><td>Print active tab</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>?</kbd></td><td>Show this help</td></tr>
     </table>
     <h3>Search</h3>
@@ -481,8 +646,23 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
 <div id="tabPanels"></div>
 <script>
 let activeTabId = null;
+/* Per-tab view state: diffModes[id] is true while the tab shows its
+   (secondary) Git diff view instead of the rendered markdown. */
+var diffModes = {};
 
-function addTab(id, title, html) {
+function buildTabViews(id, title, html, diff) {
+  var md = document.createElement('div');
+  md.className = 'tab-view view-md';
+  md.innerHTML = '<article class="markdown-body">' + html + '</article>';
+
+  var df = document.createElement('div');
+  df.className = 'tab-view view-diff';
+  renderDiffView(df, title, diff);
+
+  return [md, df];
+}
+
+function addTab(id, title, html, diff) {
   if (document.getElementById('panel-' + id)) return;
   const bar = document.getElementById('tabBar');
   const panels = document.getElementById('tabPanels');
@@ -510,16 +690,24 @@ function addTab(id, title, html) {
   const panel = document.createElement('div');
   panel.className = 'tab-panel';
   panel.id = 'panel-' + id;
-  panel.innerHTML = '<article class="markdown-body">' + html + '</article>';
+  const views = buildTabViews(id, title, html, diff);
+  panel.appendChild(views[0]);
+  panel.appendChild(views[1]);
   panels.appendChild(panel);
 
   switchTab(id);
 }
 
-function updateTabContent(id, html) {
+function updateTabContent(id, html, diff) {
   var panel = document.getElementById('panel-' + id);
   if (panel) {
-    panel.innerHTML = '<article class="markdown-body">' + html + '</article>';
+    var titleEl = document.querySelector('.tab[data-id="' + id + '"] .tab-title');
+    var title = titleEl ? titleEl.textContent : '';
+    panel.innerHTML = '';
+    var views = buildTabViews(id, title, html, diff);
+    panel.appendChild(views[0]);
+    panel.appendChild(views[1]);
+    applyTabViews(id);
     // Re-apply an open search to the fresh content
     if (id == activeTabId && document.getElementById('searchBar').classList.contains('visible')) {
       performSearch(document.getElementById('searchInput').value);
@@ -535,11 +723,15 @@ function switchTab(id) {
     p.classList.toggle('active', p.id === 'panel-' + id);
   });
   activeTabId = id;
+  applyTabViews(id);
+  updateDiffButton();
 
   var tab = document.querySelector('.tab[data-id="' + id + '"]');
   if (tab) {
     var title = tab.querySelector('.tab-title').textContent;
     updateTitle(title);
+    // Also used as the default print/PDF job name.
+    document.title = title;
   }
 }
 
@@ -565,11 +757,208 @@ function closeTab(id) {
 
   if (tab) tab.remove();
   if (panel) panel.remove();
+  delete diffModes[id];
   tabClosed(id);
 
   if (document.querySelectorAll('.tab').length === 0) {
     closeViewer();
   }
+}
+
+/* Diff view: parse a unified git diff into rows and render it GitHub-style */
+
+function parseUnifiedDiff(text) {
+  var lines = text.split('\n');
+  var rows = [];
+  var adds = 0, dels = 0;
+  var oldLn = 0, newLn = 0;
+  var isNew = false;
+  var inHunk = false;
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    // Skip file metadata — the tab title already names the file.
+    if (line.indexOf('diff --git') === 0) continue;
+    if (line.indexOf('index ') === 0) continue;
+    if (line.indexOf('new file mode') === 0) { isNew = true; continue; }
+    if (line.indexOf('deleted file mode') === 0) continue;
+    if (line.indexOf('old mode') === 0 || line.indexOf('new mode') === 0) continue;
+    if (line.indexOf('copy from') === 0 || line.indexOf('copy to') === 0) continue;
+    if (line.indexOf('rename ') === 0 || line.indexOf('similarity index') === 0) continue;
+    if (line.indexOf('--- ') === 0 || line.indexOf('+++ ') === 0) continue;
+    if (line.indexOf('GIT binary patch') === 0) break;
+
+    if (line.indexOf('@@') === 0) {
+      var m = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (m) { oldLn = parseInt(m[1], 10); newLn = parseInt(m[2], 10); }
+      rows.push({ t: 'hunk', x: line, old: '', new: '' });
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) continue;
+
+    var sign = line.charAt(0);
+    if (sign === '+') {
+      rows.push({ t: 'add', x: line.slice(1), old: '', new: newLn });
+      newLn++; adds++;
+    } else if (sign === '-') {
+      rows.push({ t: 'del', x: line.slice(1), old: oldLn, new: '' });
+      oldLn++; dels++;
+    } else if (sign === '\\') {
+      // "\ No newline at end of file"
+      rows.push({ t: 'nonl', x: line, old: '', new: '' });
+    } else if (sign === ' ' || line === '') {
+      // Context lines carry a leading space; a bare empty line is only the
+      // split artifact after the final newline, so skip it there.
+      if (line === '' && i === lines.length - 1) continue;
+      rows.push({ t: 'ctx', x: line === '' ? '' : line.slice(1), old: oldLn, new: newLn });
+      oldLn++; newLn++;
+    }
+  }
+  return { rows: rows, adds: adds, dels: dels, isNew: isNew };
+}
+
+function buildDiffTable(parsed) {
+  var table = document.createElement('table');
+  table.className = 'diff-table';
+  var tbody = document.createElement('tbody');
+
+  parsed.rows.forEach(function(row) {
+    var tr = document.createElement('tr');
+    if (row.t === 'hunk' || row.t === 'nonl') {
+      tr.className = 'diff-' + row.t;
+      var td = document.createElement('td');
+      td.colSpan = 3;
+      td.textContent = row.x;
+      tr.appendChild(td);
+    } else {
+      tr.className = 'diff-row diff-' + row.t;
+      var oldTd = document.createElement('td');
+      oldTd.className = 'diff-num diff-num-old';
+      oldTd.textContent = row.t === 'add' ? '' : row.old;
+      var newTd = document.createElement('td');
+      newTd.className = 'diff-num diff-num-new';
+      newTd.textContent = row.t === 'del' ? '' : row.new;
+      var lineTd = document.createElement('td');
+      lineTd.className = 'diff-line';
+      lineTd.textContent = row.x;
+      tr.appendChild(oldTd);
+      tr.appendChild(newTd);
+      tr.appendChild(lineTd);
+    }
+    tbody.appendChild(tr);
+  });
+
+  table.appendChild(tbody);
+  return table;
+}
+
+function diffEmptyState(title, msg) {
+  var empty = document.createElement('div');
+  empty.className = 'diff-empty';
+  var t = document.createElement('div');
+  t.className = 'diff-empty-title';
+  t.textContent = title;
+  var m = document.createElement('div');
+  m.className = 'diff-empty-msg';
+  m.textContent = msg;
+  empty.appendChild(t);
+  empty.appendChild(m);
+  return empty;
+}
+
+function renderDiffView(container, title, diff) {
+  container.innerHTML = '';
+  if (!diff) diff = { Status: 'error', Msg: 'Diff data unavailable.' };
+
+  var titles = {
+    'no-changes': ['No changes', 'This file matches the last commit.'],
+    'no-repo': ['Not a Git repository', 'The diff view is only available for files inside a Git repository.'],
+    'no-git': ['Git not found', diff.Msg || 'The git executable was not found on this system.'],
+    'binary': ['Binary file', 'Git has no textual diff for binary files.']
+  };
+
+  if (diff.Status !== 'ok' && diff.Status !== 'new') {
+    var info = titles[diff.Status];
+    if (!info) info = ['Diff unavailable', diff.Msg || 'Git could not be run for this file.'];
+    container.appendChild(diffEmptyState(info[0], info[1]));
+    return;
+  }
+
+  var parsed = parseUnifiedDiff(diff.Text);
+  if (parsed.rows.length === 0) {
+    container.appendChild(diffEmptyState('No changes', 'This file has no line changes.'));
+    return;
+  }
+
+  var header = document.createElement('div');
+  header.className = 'diff-header';
+
+  var name = document.createElement('span');
+  name.className = 'diff-file-name';
+  name.textContent = title;
+  header.appendChild(name);
+
+  if (diff.Status === 'new' || parsed.isNew) {
+    var badge = document.createElement('span');
+    badge.className = 'diff-badge';
+    badge.textContent = 'New file';
+    header.appendChild(badge);
+  }
+
+  var stats = document.createElement('span');
+  stats.className = 'diff-stats';
+  var add = document.createElement('span');
+  add.className = 'diff-stat-add';
+  add.textContent = '+' + parsed.adds;
+  var del = document.createElement('span');
+  del.className = 'diff-stat-del';
+  del.textContent = '\u2212' + parsed.dels;
+  stats.appendChild(add);
+  stats.appendChild(document.createTextNode(' '));
+  stats.appendChild(del);
+  header.appendChild(stats);
+
+  container.appendChild(header);
+  container.appendChild(buildDiffTable(parsed));
+}
+
+/* The ± toolbar button toggles the diff view of the active tab only. */
+function toggleDiffView() {
+  if (activeTabId == null) return;
+  diffModes[activeTabId] = !diffModes[activeTabId];
+  applyTabViews(activeTabId);
+  updateDiffButton();
+  // Re-scope an open search to the newly visible view
+  if (document.getElementById('searchBar').classList.contains('visible')) {
+    performSearch(document.getElementById('searchInput').value);
+  }
+}
+
+function applyTabViews(id) {
+  var panel = document.getElementById('panel-' + id);
+  if (!panel) return;
+  var onDiff = !!diffModes[id];
+  var md = panel.querySelector('.view-md');
+  var df = panel.querySelector('.view-diff');
+  if (md) md.classList.toggle('active', !onDiff);
+  if (df) df.classList.toggle('active', onDiff);
+}
+
+function updateDiffButton() {
+  var btn = document.getElementById('diffBtn');
+  if (btn) btn.classList.toggle('pressed', !!diffModes[activeTabId]);
+}
+
+/* Print: only the active tab is printed (see the @media print CSS). */
+function printActiveTab() {
+  if (isMac && typeof nativePrint === 'function') {
+    // WKWebView ignores window.print(); the native side runs an
+    // NSPrintOperation for the web view instead.
+    nativePrint();
+    return;
+  }
+  window.print();
 }
 
 /* Zoom */
@@ -625,6 +1014,14 @@ function closeSearch() {
   document.getElementById('searchInput').value = '';
 }
 
+/* The view currently visible in the active tab (markdown or diff) — new
+   search matches are scoped to it so hidden views are never matched. */
+function activeView() {
+  var panel = activeTabId != null ? document.getElementById('panel-' + activeTabId) : null;
+  if (!panel) return null;
+  return panel.querySelector('.tab-view.active') || panel;
+}
+
 function clearHighlights() {
   var panel = activeTabId != null ? document.getElementById('panel-' + activeTabId) : null;
   if (!panel) return;
@@ -644,10 +1041,10 @@ function performSearch(query) {
 
   if (!query) { countEl.textContent = ''; return; }
 
-  var panel = activeTabId != null ? document.getElementById('panel-' + activeTabId) : null;
-  if (!panel) return;
+  var view = activeView();
+  if (!view) return;
 
-  var treeWalker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT, null);
+  var treeWalker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT, null);
   var textNodes = [];
   while (treeWalker.nextNode()) textNodes.push(treeWalker.currentNode);
 
@@ -881,7 +1278,7 @@ document.getElementById('quickIndexInput').addEventListener('keydown', function(
     if (e.key === 'f' || e.key === 'F') return;
     if (isHelpShortcut(e)) return;
   }
-  if (isFindShortcut(e) || isOpenShortcut(e)) return;
+  if (isFindShortcut(e) || isOpenShortcut(e) || isPrintShortcut(e)) return;
   e.stopPropagation();
 });
 
@@ -909,6 +1306,10 @@ var isMac = /Mac/.test(navigator.platform);
 // Ctrl+O, plus Cmd+O on macOS
 function isOpenShortcut(e) {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O');
+}
+// Ctrl+P / Cmd+P: print the active tab
+function isPrintShortcut(e) {
+  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P');
 }
 
 /* Keyboard shortcuts */
@@ -973,6 +1374,17 @@ document.addEventListener('keydown', function(e) {
   if (e.ctrlKey && e.key === 'PageUp') { e.preventDefault(); switchTabByOffset(-1); return; }
   if (e.ctrlKey && e.key === 'w') { e.preventDefault(); if (activeTabId != null) closeTab(activeTabId); return; }
 
+  if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'D' || e.key === 'd')) {
+    e.preventDefault();
+    toggleDiffView();
+    return;
+  }
+  if (isPrintShortcut(e)) {
+    e.preventDefault();
+    printActiveTab();
+    return;
+  }
+
   if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomIn(); }
   else if (e.ctrlKey && e.key === '-') { e.preventDefault(); zoomOut(); }
   else if (e.ctrlKey && e.key === '0') { e.preventDefault(); zoomReset(); }
@@ -981,17 +1393,26 @@ document.addEventListener('keydown', function(e) {
 
 /* Multiple initial tabs (injected before page load) */
 function initTabs(tabs) {
-  tabs.forEach(function(t) { addTab(t[0], t[1], t[2]); });
+  tabs.forEach(function(t) { addTab(t[0], t[1], t[2], t[3]); });
   restoreViewState();
 }
 
-/* Keep active tab, zoom and scroll position across page reloads */
+/* Keep active tab, zoom, per-tab diff view and scroll across page reloads */
 var VIEW_STATE_KEY = 'md-viewer-view';
 function restoreViewState() {
   var state = null;
   try { state = JSON.parse(sessionStorage.getItem(VIEW_STATE_KEY)); } catch(e) {}
   if (!state) return;
   if (state.zoom) { zoomLevel = state.zoom; applyZoom(); }
+  if (state.diff) {
+    state.diff.forEach(function(id) {
+      if (document.getElementById('panel-' + id)) {
+        diffModes[id] = true;
+        applyTabViews(id);
+      }
+    });
+    updateDiffButton();
+  }
   if (state.tab != null && document.getElementById('panel-' + state.tab)) switchTab(state.tab);
   if (state.scrollY) {
     window.addEventListener('load', function() { window.scrollTo(0, state.scrollY); });
@@ -999,7 +1420,9 @@ function restoreViewState() {
 }
 window.addEventListener('beforeunload', function() {
   try {
-    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({ tab: activeTabId, zoom: zoomLevel, scrollY: window.scrollY }));
+    var diffTabs = [];
+    for (var id in diffModes) { if (diffModes[id]) diffTabs.push(parseInt(id, 10)); }
+    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({ tab: activeTabId, zoom: zoomLevel, diff: diffTabs, scrollY: window.scrollY }));
   } catch(e) {}
 });
 
