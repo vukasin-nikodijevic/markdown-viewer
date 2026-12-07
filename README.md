@@ -10,6 +10,8 @@ A lightweight CLI tool that previews Markdown files in a native webview window w
 - **Live reload** — every open file is watched and re-rendered automatically on save (macOS and Linux), including editors that save via temp file + rename (vim, JetBrains, TextEdit, …)
 - **Dark / Light theme** — dark by default, toggle with toolbar button or `Ctrl+Shift+L`
 - **Zoom** — 180% default, adjust with `Ctrl+` / `Ctrl-` / `Ctrl+0`
+- **Git diff view** — `±` toolbar button or `Ctrl+Shift+D` toggles a GitHub-style diff of the active tab (working tree vs. last commit) with line numbers, colored add/remove rows and +N/−M stats
+- **Print** — toolbar button or `Ctrl+P` / `Cmd+P` (macOS) prints only the active tab
 - **In-tab search** — press `/`, `Ctrl+F` or `Cmd+F` (macOS) to search, `Enter`/`F3` (with `Shift` to go back) to navigate matches
 - **Quick index** — press `Ctrl+Shift+A` for a live index of all tabs & headings; type to filter, `Enter`/click to jump
 - **Tab management** — switch tabs with `Ctrl+Tab`/`Ctrl+PgDown`, close with `Ctrl+W` or middle-click
@@ -75,7 +77,9 @@ md-viewer Makefile
 | `Ctrl+=`           | Zoom in            |
 | `Ctrl+-`           | Zoom out           |
 | `Ctrl+0`           | Reset zoom         |
+| `Ctrl+Shift+D`     | Toggle Git diff view (active tab) |
 | `Ctrl+Shift+L`     | Toggle theme       |
+| `Ctrl+P` / `Cmd+P` | Print active tab (`Cmd+P` on macOS) |
 | `Ctrl+?`           | Show keyboard shortcuts help |
 | `/`                | Open search        |
 | `Ctrl+F` / `Cmd+F` | Open search (`Cmd+F` on macOS) |
