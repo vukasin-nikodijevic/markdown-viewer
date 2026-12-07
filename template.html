@@ -80,6 +80,8 @@ body {
 }
 .toolbar button:hover { background: var(--color-tab-hover); color: var(--color-fg); }
 .toolbar button.pressed { background: var(--color-tab-hover); color: var(--color-link); }
+/* Inline SVG icons (print): block avoids the inline baseline gap */
+.toolbar button svg { display: block; }
 .toolbar .zoom-label {
   font-size: 14px;
   color: var(--color-fg-muted);
@@ -211,10 +213,10 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.diff-row.add > td { background: var(--diff-add-bg); }
-.diff-row.add .diff-num { background: var(--diff-add-num-bg); }
-.diff-row.del > td { background: var(--diff-del-bg); }
-.diff-row.del .diff-num { background: var(--diff-del-num-bg); }
+.diff-row.diff-add > td { background: var(--diff-add-bg); }
+.diff-row.diff-add .diff-num { background: var(--diff-add-num-bg); }
+.diff-row.diff-del > td { background: var(--diff-del-bg); }
+.diff-row.diff-del .diff-num { background: var(--diff-del-num-bg); }
 .diff-hunk > td {
   background: var(--diff-hunk-bg);
   color: var(--diff-hunk-fg);
@@ -575,7 +577,7 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
   .markdown-body table { display: table; width: auto; max-width: 100%; overflow: visible; }
 
   /* Keep diff colors on paper and rows intact across page breaks */
-  .diff-row.add > td, .diff-row.del > td, .diff-hunk > td {
+  .diff-row.diff-add > td, .diff-row.diff-del > td, .diff-hunk > td {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -594,7 +596,7 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
     <button onclick="zoomReset()" title="Reset zoom (Ctrl+0)">&#x21ba;</button>
     <button onclick="toggleDiffView()" id="diffBtn" title="Toggle diff view for this tab (Ctrl+Shift+D)">&#x00B1;</button>
     <button onclick="toggleTheme()" id="themeBtn" title="Toggle theme (Ctrl+Shift+L)">&#x263e;</button>
-    <button onclick="printActiveTab()" title="Print this tab (Ctrl+P / Cmd+P on macOS)">&#x1F5B6;</button>
+    <button onclick="printActiveTab()" title="Print this tab (Ctrl+P / Cmd+P on macOS)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg></button>
     <button onclick="openHelp()" title="Keyboard shortcuts (Ctrl+?)">?</button>
   </div>
 </div>
@@ -777,17 +779,11 @@ function parseUnifiedDiff(text) {
 
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i];
-    // Skip file metadata — the tab title already names the file.
-    if (line.indexOf('diff --git') === 0) continue;
-    if (line.indexOf('index ') === 0) continue;
-    if (line.indexOf('new file mode') === 0) { isNew = true; continue; }
-    if (line.indexOf('deleted file mode') === 0) continue;
-    if (line.indexOf('old mode') === 0 || line.indexOf('new mode') === 0) continue;
-    if (line.indexOf('copy from') === 0 || line.indexOf('copy to') === 0) continue;
-    if (line.indexOf('rename ') === 0 || line.indexOf('similarity index') === 0) continue;
-    if (line.indexOf('--- ') === 0 || line.indexOf('+++ ') === 0) continue;
-    if (line.indexOf('GIT binary patch') === 0) break;
-
+    // A new file section starts here: reset hunk state so this file's
+    // metadata headers (--- / +++ / index / …) are not read as hunk content.
+    // A raw "diff --git" line is never a content line (those carry +/-/space).
+    if (line.indexOf('diff --git') === 0) { inHunk = false; continue; }
+    // Hunk headers can appear anywhere between hunks.
     if (line.indexOf('@@') === 0) {
       var m = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
       if (m) { oldLn = parseInt(m[1], 10); newLn = parseInt(m[2], 10); }
@@ -795,7 +791,16 @@ function parseUnifiedDiff(text) {
       inHunk = true;
       continue;
     }
-    if (!inHunk) continue;
+    // File metadata is only skipped outside hunks: inside one, a content
+    // line can legitimately start with "--- " / "+++" etc. once the diff
+    // prefix (+/-) is accounted for, and must not be mistaken for a header.
+    if (!inHunk) {
+      // The tab title already names the file.
+      if (line.indexOf('new file mode') === 0) { isNew = true; }
+      if (line.indexOf('GIT binary patch') === 0) break;
+      // diff --git / index / mode / rename / --- / +++ / everything else: skip
+      continue;
+    }
 
     var sign = line.charAt(0);
     if (sign === '+') {
@@ -841,7 +846,9 @@ function buildDiffTable(parsed) {
       newTd.textContent = row.t === 'del' ? '' : row.new;
       var lineTd = document.createElement('td');
       lineTd.className = 'diff-line';
-      lineTd.textContent = row.x;
+      // GitHub style: the content cell carries the +/- marker, as in raw
+      // unified diff text, so added/removed lines are unmistakable.
+      lineTd.textContent = (row.t === 'add' ? '+' : row.t === 'del' ? '-' : '') + row.x;
       tr.appendChild(oldTd);
       tr.appendChild(newTd);
       tr.appendChild(lineTd);
