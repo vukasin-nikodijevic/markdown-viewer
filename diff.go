@@ -83,12 +83,19 @@ func gitDiff(path string) tabDiff {
 	}
 	root := strings.TrimSpace(res.stdout)
 	// Resolve symlinks on both sides so the pathspec stays relative even
-	// when the file was opened through a symlinked directory.
+	// when the file was opened through a symlinked directory. Git already
+	// reports the real top-level path; the file itself may be gone — a
+	// deletion diff is exactly that case — and EvalSymlinks then fails, so
+	// fall back to resolving its directory (which exists while the repo
+	// does) and re-appending the base name. Without this the unresolved
+	// path and the resolved root mismatch and git rejects the pathspec.
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r
 	}
 	if r, err := filepath.EvalSymlinks(path); err == nil {
 		path = r
+	} else if r, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(r, filepath.Base(path))
 	}
 	rel, err := filepath.Rel(root, path)
 	if err != nil {

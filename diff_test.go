@@ -57,6 +57,40 @@ func TestGitDiffModified(t *testing.T) {
 	}
 }
 
+func TestGitDiffDeletedViaSymlinkedDir(t *testing.T) {
+	// macOS temp dirs live under the /var -> /private/var symlink, and a
+	// deleted file cannot be EvalSymlinks'd: gitDiff must fall back to
+	// resolving the file's directory, or the pathspec escapes the repo and
+	// the deletion diff degrades to an error. Reproduce with an explicit
+	// symlink so the case is covered on every platform.
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	link := filepath.Join(base, "link")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	repo := filepath.Join(link, "repo")
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "init", "-q")
+	file := filepath.Join(repo, "doc.md")
+	writeFile(t, file, "one\ntwo\n")
+	gitIn(t, repo, "add", "doc.md")
+	gitIn(t, repo, "commit", "-qm", "init")
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	d := gitDiff(file) // path through the symlink, file deleted
+	if d.Status != diffOK || !strings.Contains(d.Text, "-one") {
+		t.Errorf("deleted via symlinked dir: status = %q, msg = %q, diff:\n%s", d.Status, d.Msg, d.Text)
+	}
+}
+
 func TestGitDiffUntracked(t *testing.T) {
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q")
