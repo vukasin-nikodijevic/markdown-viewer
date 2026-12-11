@@ -9,7 +9,7 @@
 - **Language:** Go 1.22+
 - **Markdown parser:** github.com/yuin/goldmark with GFM extension
 - **File watching:** github.com/fsnotify/fsnotify v1.7.0 (live reload on save)
-- **Webview:** github.com/webview/webview_go (CGO, requires gtk3 + webkit2gtk-4.0)
+- **Webview:** github.com/webview/webview_go (CGO, requires gtk3 + webkit2gtk-4.0); vendored under `third_party/webview_go` with a `replace` in go.mod — see Constraints
 - **OS support:** Linux (webkit2gtk), macOS (WebKit), Windows (WebView2)
 
 ## Build Requirements (Linux)
@@ -41,7 +41,7 @@ make
 - **Print:** 🖨 toolbar button or `Ctrl/Cmd+P` prints only the active tab (tab panels + chrome are `display:none` in `@media print`; the dark theme is forced to the light palette and the viewer zoom is reset there). `window.print()` works in WebKitGTK and WebView2 but **not** in WKWebView, so on macOS the page calls the `nativePrint` binding instead (`print_darwin.go` runs an `NSPrintOperation` via `runOperationModalForWindow:` with a real delegate, dispatched to the main queue).
 - **Help dialog:** `?` toolbar button or `Ctrl+?` toggles a modal listing all shortcuts (`Esc`/click outside closes). The shortcut list is static HTML in `template.html` — keep it in sync when adding shortcuts.
 - **macOS menu:** `menu_darwin.go` (cgo/Cocoa) installs an app + Edit menu after `webview.New` — webview creates none, and Cocoa only dispatches Cmd+C/V/X/A/Z via menu key equivalents. Don't add menu items whose key equivalents clash with JS shortcuts (e.g. Cmd+F, Cmd+W). `Ctrl+C` is mapped to `execCommand('copy')` in JS on macOS.
-- **Tab management:** `Ctrl+Tab`/`Ctrl+PgDown` switch to next tab, `Ctrl+Shift+Tab`/`Ctrl+PgUp` to previous. `Ctrl+W` or middle-click closes a tab. `Ctrl/Cmd+O` calls the `openFileDialog` binding, which shows a native multi-select picker (`dialog_darwin.go` NSOpenPanel, `dialog_linux.go` GTK) starting in the active tab's folder and opens each file via `addTabForFile`.
+- **Tab management:** `Ctrl+Tab`/`Ctrl+PgDown` switch to next tab, `Ctrl+Shift+Tab`/`Ctrl+PgUp` to previous. `Ctrl+W` or middle-click closes a tab. `Ctrl/Cmd+O` calls the `openFileDialog` binding, which shows a native multi-select picker (`dialog_darwin.go` NSOpenPanel, `dialog_linux.go` GTK) starting in the active tab's folder and opens each file via `addTabForFile`. Tabs wrap onto as many rows as needed inside `.tabs` (flex-wrap) while the toolbar stays pinned to the right edge; `updateTabBarHeight()` keeps `--tabbar-h` in sync with the measured bar height and the search-bar offset and heading `scroll-margin-top` derive from it. The Tab shortcut matches `e.key === 'Tab'` **or** `e.code === 'Tab'`: WebKitGTK delivers Shift+Tab as the keyval ISO_Left_Tab, which reaches the DOM as `key: "Unidentified"` (code stays `Tab`), so key-only matching silently dropped Ctrl+Shift+Tab on Linux.
 
 ## CI / Releases
 
@@ -54,6 +54,7 @@ make
 
 - Don't switch back to `webview.SetHtml()` — it breaks Reload. The page origin uses a random port per run, so `localStorage` doesn't persist across runs; keep all storage calls wrapped in try/catch.
 - Dependencies must be pinned to versions compatible with Go 1.22 (e.g. fsnotify v1.7.0, not v1.10+).
+- `webview_go` is vendored (`third_party/webview_go` + `replace` in go.mod) with a one-line patch: upstream's GTK `eval_impl` finds the webkit library via `dlopen("libwebkit2gtk-4.1.so", RTLD_NOLOAD)`, which never matches the loaded SONAME (`libwebkit2gtk-4.1.so.0`) on runtime-only systems, so `w.Eval()` was a silent no-op on Linux (open-dialog tab loads, live reload and CLI multi-open all dead). The vendored copy adds the SONAMEs to the lookup list. Upstream has been dormant since 2024-08; drop the `replace` if it ever ships a fix.
 
 ## Conventions
 

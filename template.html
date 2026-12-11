@@ -16,6 +16,9 @@
   --color-link: #0969da;
   --color-code-bg: #eff1f3;
   --color-tab-hover: #eaeef2;
+  /* Measured height of the tab bar; JS keeps it in sync so the search bar
+     and heading scroll margins stay below it when tabs wrap onto rows. */
+  --tabbar-h: 50px;
   /* Diff view (GitHub palette) */
   --diff-add-bg: #e6ffec;
   --diff-add-num-bg: #d1f8d3;
@@ -95,14 +98,19 @@ body {
   display: flex;
   background: var(--color-bg-subtle);
   border-bottom: 1px solid var(--color-border);
-  overflow-x: auto;
   position: sticky;
   top: 0;
   z-index: 100;
   min-height: 50px;
 }
-.tab-bar::-webkit-scrollbar { height: 2px; }
-.tab-bar::-webkit-scrollbar-thumb { background: var(--color-border); }
+/* Tabs wrap onto as many rows as they need; the toolbar stays pinned to the
+   right edge of the window instead of being scrolled out of view. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
 .tab {
   display: flex;
@@ -115,6 +123,7 @@ body {
   border-right: 1px solid var(--color-border);
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+  max-width: 100%;
   user-select: none;
   transition: background 0.1s;
 }
@@ -123,6 +132,12 @@ body {
   color: var(--color-fg);
   background: var(--color-bg);
   border-bottom-color: var(--color-border-active);
+}
+/* Long file names ellipsize instead of stretching the row */
+.tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab-close {
@@ -256,7 +271,7 @@ body {
   margin-bottom: 16px;
   font-weight: 600;
   line-height: 1.25;
-  scroll-margin-top: 56px;
+  scroll-margin-top: calc(var(--tabbar-h) + 6px);
 }
 .markdown-body h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border); }
 .markdown-body h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border); }
@@ -348,7 +363,7 @@ body {
 .search-bar {
   display: none;
   position: fixed;
-  top: 58px;
+  top: calc(var(--tabbar-h) + 8px);
   right: 16px;
   z-index: 200;
   background: var(--color-bg-subtle);
@@ -589,6 +604,7 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
 </head>
 <body>
 <div class="tab-bar" id="tabBar">
+  <div class="tabs" id="tabs"></div>
   <div class="toolbar">
     <button onclick="zoomOut()" title="Zoom out (Ctrl+-)">&#x2212;</button>
     <span class="zoom-label" id="zoomLabel">180%</span>
@@ -664,11 +680,18 @@ function buildTabViews(id, title, html, diff) {
   return [md, df];
 }
 
+/* Keep --tabbar-h in sync with the (possibly multi-row) tab bar so the
+   search bar and heading scroll margins sit just below it. */
+function updateTabBarHeight() {
+  document.documentElement.style.setProperty('--tabbar-h',
+    document.getElementById('tabBar').offsetHeight + 'px');
+}
+window.addEventListener('resize', updateTabBarHeight);
+
 function addTab(id, title, html, diff) {
   if (document.getElementById('panel-' + id)) return;
-  const bar = document.getElementById('tabBar');
+  const tabsEl = document.getElementById('tabs');
   const panels = document.getElementById('tabPanels');
-  const toolbar = document.querySelector('.toolbar');
 
   const tab = document.createElement('div');
   tab.className = 'tab';
@@ -687,7 +710,7 @@ function addTab(id, title, html, diff) {
   close.onclick = function(e) { e.stopPropagation(); closeTab(id); };
   tab.appendChild(close);
 
-  bar.insertBefore(tab, toolbar);
+  tabsEl.appendChild(tab);
 
   const panel = document.createElement('div');
   panel.className = 'tab-panel';
@@ -698,6 +721,7 @@ function addTab(id, title, html, diff) {
   panels.appendChild(panel);
 
   switchTab(id);
+  updateTabBarHeight();
 }
 
 function updateTabContent(id, html, diff) {
@@ -759,6 +783,7 @@ function closeTab(id) {
 
   if (tab) tab.remove();
   if (panel) panel.remove();
+  updateTabBarHeight();
   delete diffModes[id];
   tabClosed(id);
 
@@ -1372,7 +1397,11 @@ document.addEventListener('keydown', function(e) {
     return;
   }
 
-  if (e.ctrlKey && e.key === 'Tab') {
+  // WebKitGTK delivers Shift+Tab as the keyval ISO_Left_Tab, which has no
+  // entry in its key-name table: the DOM event arrives with key
+  // "Unidentified" but code "Tab" (keyCode 9). Match on code as well so
+  // Ctrl+Shift+Tab works on Linux.
+  if (e.ctrlKey && (e.key === 'Tab' || e.code === 'Tab')) {
     e.preventDefault();
     switchTabByOffset(e.shiftKey ? -1 : 1);
     return;
@@ -1401,6 +1430,7 @@ document.addEventListener('keydown', function(e) {
 /* Multiple initial tabs (injected before page load) */
 function initTabs(tabs) {
   tabs.forEach(function(t) { addTab(t[0], t[1], t[2], t[3]); });
+  updateTabBarHeight();
   restoreViewState();
 }
 
