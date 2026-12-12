@@ -155,6 +155,53 @@ body {
 .tab:hover .tab-close, .tab.active .tab-close { opacity: 0.5; }
 .tab-close:hover { opacity: 1 !important; background: var(--color-border); }
 
+/* Pinned tabs (Chrome-style): compact, grouped at the far left, pin glyph
+   instead of a close button. */
+.tab-pin {
+  display: none;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--color-fg-muted);
+}
+.tab.pinned { padding: 10px 12px; max-width: 160px; }
+.tab.pinned .tab-pin { display: inline-flex; }
+.tab.pinned .tab-close { display: none; }
+
+/* Drag & drop reordering: dimmed ghost while dragging, an edge highlight on
+   the target shows where the tab will land. */
+.tab.dragging { opacity: 0.4; }
+.tab.drop-before { box-shadow: inset 3px 0 0 0 var(--color-link); }
+.tab.drop-after { box-shadow: inset -3px 0 0 0 var(--color-link); }
+
+/* Tab context menu (right-click) */
+.tab-menu {
+  position: fixed;
+  z-index: 500;
+  display: none;
+  min-width: 190px;
+  padding: 4px 0;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.tab-menu.visible { display: block; }
+.tab-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 14px;
+  border: none;
+  background: none;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.tab-menu button:hover:not(:disabled) { background: var(--color-tab-hover); }
+.tab-menu button:disabled { color: var(--color-fg-muted); opacity: 0.55; cursor: default; }
+.tab-menu-sep { height: 1px; margin: 4px 0; background: var(--color-border); }
+
 /* Tab panels */
 .tab-panel { display: none; padding: 32px; }
 .tab-panel.active { display: block; }
@@ -580,7 +627,7 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
     --diff-hunk-fg: #0969da;
   }
 
-  .tab-bar, .search-bar, .quick-index, .help-overlay { display: none !important; }
+  .tab-bar, .search-bar, .quick-index, .help-overlay, .tab-menu { display: none !important; }
   /* Beats the inline zoom set by applyZoom() */
   #tabPanels { zoom: 1 !important; }
   .tab-panel { padding: 0; }
@@ -658,15 +705,23 @@ mark.search-highlight.current { background: rgba(255, 140, 0, 0.7); }
       <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Tab</kbd> / <kbd>Ctrl</kbd> + <kbd>PgUp</kbd></td><td>Previous tab</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>O</kbd> (<kbd>Cmd</kbd> + <kbd>O</kbd> on macOS)</td><td>Open file in new tab</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>W</kbd> / middle-click</td><td>Close tab</td></tr>
+      <tr><td>Drag a tab</td><td>Reorder tabs</td></tr>
+      <tr><td>Right-click a tab</td><td>Move / pin / close options</td></tr>
     </table>
   </div>
 </div>
+<div class="tab-menu" id="tabMenu"></div>
 <div id="tabPanels"></div>
 <script>
 let activeTabId = null;
 /* Per-tab view state: diffModes[id] is true while the tab shows its
    (secondary) Git diff view instead of the rendered markdown. */
 var diffModes = {};
+/* Tab pinning state: pinnedTabs[id] marks pinned tabs; pinPos[id] remembers
+   the tab's slot among the unpinned tabs before it was pinned, so unpinning
+   can restore that position (Chrome behaviour). */
+var pinnedTabs = {};
+var pinPos = {};
 
 function buildTabViews(id, title, html, diff) {
   var md = document.createElement('div');
@@ -696,8 +751,15 @@ function addTab(id, title, html, diff) {
   const tab = document.createElement('div');
   tab.className = 'tab';
   tab.dataset.id = id;
+  tab.draggable = true;
   tab.onclick = function() { switchTab(id); };
   tab.onauxclick = function(e) { if (e.button === 1) { e.preventDefault(); closeTab(id); } };
+  tab.oncontextmenu = function(e) { e.preventDefault(); showTabMenu(id, e.clientX, e.clientY); };
+
+  const pin = document.createElement('span');
+  pin.className = 'tab-pin';
+  pin.innerHTML = PIN_SVG;
+  tab.appendChild(pin);
 
   const titleSpan = document.createElement('span');
   titleSpan.className = 'tab-title';
@@ -771,6 +833,8 @@ function switchTabByOffset(offset) {
 }
 
 function closeTab(id) {
+  // Pinned tabs are not closed directly (Chrome behaviour) — unpin first.
+  if (isPinned(id)) return;
   var tab = document.querySelector('.tab[data-id="' + id + '"]');
   var panel = document.getElementById('panel-' + id);
 
@@ -785,12 +849,215 @@ function closeTab(id) {
   if (panel) panel.remove();
   updateTabBarHeight();
   delete diffModes[id];
+  delete pinnedTabs[id];
+  delete pinPos[id];
   tabClosed(id);
 
   if (document.querySelectorAll('.tab').length === 0) {
     closeViewer();
   }
 }
+
+/* Tab reordering and pinning: tabs are reordered in the DOM (drag & drop or
+   the right-click menu) and pinned tabs group at the far left, Chrome-style.
+   The DOM order is the visual order — Ctrl+Tab cycling and next-tab-on-close
+   follow it. Order and pin state ride along in the sessionStorage view state
+   and are re-applied after a page reload. */
+
+var PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z"/></svg>';
+
+function getTabEl(id) {
+  return document.querySelector('.tab[data-id="' + id + '"]');
+}
+function tabEls(filter) {
+  var sel = '#tabs .tab';
+  if (filter === 'pinned') sel += '.pinned';
+  else if (filter === 'unpinned') sel += ':not(.pinned)';
+  return Array.from(document.querySelectorAll(sel));
+}
+function isPinned(id) { return !!pinnedTabs[id]; }
+
+function setTabPinned(tab, pinned) {
+  tab.classList.toggle('pinned', pinned);
+  tab.draggable = !pinned;
+}
+
+function pinTab(id) {
+  var tab = getTabEl(id);
+  if (!tab || isPinned(id)) return;
+  // Remember the slot among the unpinned tabs so unpinning can restore it.
+  var idx = tabEls('unpinned').indexOf(tab);
+  if (idx !== -1) pinPos[id] = idx;
+  pinnedTabs[id] = true;
+  setTabPinned(tab, true);
+  var tabsBox = document.getElementById('tabs');
+  var firstUnpinned = tabEls('unpinned')[0];
+  if (firstUnpinned) tabsBox.insertBefore(tab, firstUnpinned);
+  else tabsBox.appendChild(tab);
+  updateTabBarHeight();
+}
+
+function unpinTab(id) {
+  var tab = getTabEl(id);
+  if (!tab || !isPinned(id)) return;
+  delete pinnedTabs[id];
+  var origin = pinPos[id];
+  delete pinPos[id];
+  setTabPinned(tab, false);
+  // Re-insert at the remembered slot among the unpinned tabs (clamped).
+  var unpinned = tabEls('unpinned').filter(function(t) { return t !== tab; });
+  var idx = (origin == null) ? unpinned.length : Math.max(0, Math.min(origin, unpinned.length));
+  var tabsBox = document.getElementById('tabs');
+  if (idx < unpinned.length) tabsBox.insertBefore(tab, unpinned[idx]);
+  else tabsBox.appendChild(tab);
+  updateTabBarHeight();
+}
+
+function moveTabTo(id, position) {
+  var tab = getTabEl(id);
+  if (!tab || isPinned(id)) return;
+  var tabsBox = document.getElementById('tabs');
+  if (position === 'first') {
+    var firstUnpinned = tabEls('unpinned')[0];
+    if (firstUnpinned && firstUnpinned !== tab) tabsBox.insertBefore(tab, firstUnpinned);
+  } else {
+    tabsBox.appendChild(tab);
+  }
+  updateTabBarHeight();
+}
+
+/* Tab context menu (right-click): move, pin/unpin, close, reload. Reload
+   keeps parity with the native webview menu this replaces on tabs. */
+function tabMenuVisible() {
+  return document.getElementById('tabMenu').classList.contains('visible');
+}
+function hideTabMenu() {
+  var menu = document.getElementById('tabMenu');
+  menu.classList.remove('visible');
+  menu.innerHTML = '';
+}
+function addMenuItem(menu, label, disabled, fn) {
+  var b = document.createElement('button');
+  b.textContent = label;
+  if (disabled) b.disabled = true;
+  else b.onclick = function() { hideTabMenu(); fn(); };
+  menu.appendChild(b);
+}
+function addMenuSeparator(menu) {
+  var s = document.createElement('div');
+  s.className = 'tab-menu-sep';
+  menu.appendChild(s);
+}
+function showTabMenu(id, x, y) {
+  var menu = document.getElementById('tabMenu');
+  menu.innerHTML = '';
+  var pinned = isPinned(id);
+  var unpinned = tabEls('unpinned');
+  var all = tabEls('all');
+  var firstSlot = unpinned.length ? unpinned[0] : null;
+  var lastSlot = all.length ? all[all.length - 1] : null;
+  addMenuItem(menu, 'Move to first', pinned || (firstSlot && firstSlot.dataset.id == id), function() { moveTabTo(id, 'first'); });
+  addMenuItem(menu, 'Move to last', pinned || (lastSlot && lastSlot.dataset.id == id), function() { moveTabTo(id, 'last'); });
+  addMenuSeparator(menu);
+  addMenuItem(menu, pinned ? 'Unpin tab' : 'Pin tab', false, function() {
+    if (pinned) unpinTab(id); else pinTab(id);
+  });
+  if (!pinned) {
+    addMenuSeparator(menu);
+    addMenuItem(menu, 'Close tab', false, function() { closeTab(parseInt(id, 10)); });
+  }
+  addMenuSeparator(menu);
+  addMenuItem(menu, 'Reload', false, function() { location.reload(); });
+  menu.classList.add('visible');
+  // Keep the menu inside the viewport
+  var r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+}
+// Dismiss the menu on any press outside it, and on a right-click elsewhere
+// (where the native webview menu takes over). Escape is handled in the
+// global keydown handler.
+document.addEventListener('mousedown', function(e) {
+  if (tabMenuVisible() && !(e.target.closest && e.target.closest('.tab-menu'))) hideTabMenu();
+});
+document.addEventListener('contextmenu', function(e) {
+  if (tabMenuVisible() && !(e.target.closest && e.target.closest('.tab'))) hideTabMenu();
+});
+
+/* Drag & drop reordering: HTML5 DnD inside the tab strip. The dragged tab
+   gets a dimmed ghost and hovering a target highlights the insertion side;
+   the move commits on drop. Nothing moves while hovering, so the highlight
+   can't oscillate. Pinned tabs are neither draggable nor drop targets. */
+var dragTabId = null; // id of the tab being dragged
+var dropTarget = null; // { id, after } or { end: true } from the last hover
+
+function clearDropHighlight() {
+  Array.from(document.querySelectorAll('.tab.drop-before, .tab.drop-after')).forEach(function(t) {
+    t.classList.remove('drop-before', 'drop-after');
+  });
+}
+function endTabDrag() {
+  var el = dragTabId != null ? getTabEl(dragTabId) : null;
+  if (el) el.classList.remove('dragging');
+  clearDropHighlight();
+  dragTabId = null;
+  dropTarget = null;
+  updateTabBarHeight();
+}
+function onTabDragStart(e) {
+  var tab = e.target.closest('.tab');
+  if (!tab || tab.classList.contains('pinned')) { e.preventDefault(); return; }
+  dragTabId = tab.dataset.id;
+  tab.classList.add('dragging');
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', String(dragTabId)); } catch (err) {}
+  }
+}
+function onTabDragOver(e) {
+  if (dragTabId == null) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  clearDropHighlight();
+  dropTarget = null;
+  var target = e.target.closest('.tab');
+  if (!target) { dropTarget = { end: true }; return; } // empty strip space: append
+  if (target.dataset.id == dragTabId || target.classList.contains('pinned')) return;
+  var r = target.getBoundingClientRect();
+  var after;
+  if (e.clientY < r.top) after = false;          // pointer above the tab's row
+  else if (e.clientY > r.bottom) after = true;   // pointer below the row
+  else after = e.clientX > r.left + r.width / 2; // same row: which half
+  target.classList.add(after ? 'drop-after' : 'drop-before');
+  dropTarget = { id: target.dataset.id, after: after };
+}
+function onTabDrop(e) {
+  e.preventDefault();
+  if (dragTabId == null) return;
+  var el = getTabEl(dragTabId);
+  if (el && dropTarget) {
+    var tabsBox = document.getElementById('tabs');
+    if (dropTarget.end) {
+      tabsBox.appendChild(el);
+    } else {
+      var ref = getTabEl(dropTarget.id);
+      if (ref && ref !== el) tabsBox.insertBefore(el, dropTarget.after ? ref.nextSibling : ref);
+    }
+  }
+  endTabDrag();
+}
+(function wireTabDrag() {
+  var tabsBox = document.getElementById('tabs');
+  tabsBox.addEventListener('dragstart', onTabDragStart);
+  tabsBox.addEventListener('dragenter', function(e) { if (dragTabId != null) e.preventDefault(); });
+  tabsBox.addEventListener('dragover', onTabDragOver);
+  tabsBox.addEventListener('dragleave', function(e) {
+    // Pointer left the whole strip: drop a stale highlight
+    if (!e.relatedTarget || !tabsBox.contains(e.relatedTarget)) clearDropHighlight();
+  });
+  tabsBox.addEventListener('drop', onTabDrop);
+  tabsBox.addEventListener('dragend', endTabDrag);
+})();
 
 /* Diff view: parse a unified git diff into rows and render it GitHub-style */
 
@@ -1030,6 +1297,7 @@ var searchMatches = [];
 var searchCurrentIdx = -1;
 
 function openSearch() {
+  hideTabMenu();
   var bar = document.getElementById('searchBar');
   bar.classList.add('visible');
   var input = document.getElementById('searchInput');
@@ -1268,6 +1536,7 @@ function selectQuickIndexItem(item) {
 
 function openQuickIndex() {
   if (document.getElementById('searchBar').classList.contains('visible')) closeSearch();
+  hideTabMenu();
   ensureHeadingIds();
   buildIndex();
   qiSelected = 0;
@@ -1320,6 +1589,7 @@ function helpVisible() {
 }
 function openHelp() {
   if (qiVisible) closeQuickIndex();
+  hideTabMenu();
   document.getElementById('helpOverlay').classList.add('visible');
 }
 function closeHelp() {
@@ -1352,6 +1622,7 @@ document.addEventListener('keydown', function(e) {
     document.execCommand('copy');
     return;
   }
+  if (e.key === 'Escape' && tabMenuVisible()) { e.preventDefault(); hideTabMenu(); return; }
   if (isHelpShortcut(e)) {
     e.preventDefault();
     if (helpVisible()) closeHelp(); else openHelp();
@@ -1450,6 +1721,26 @@ function restoreViewState() {
     });
     updateDiffButton();
   }
+  // Re-apply the saved visual tab order (pinned tabs come first in it)
+  if (state.order) {
+    var tabsBox = document.getElementById('tabs');
+    var byId = {};
+    Array.from(tabsBox.querySelectorAll('.tab')).forEach(function(t) { byId[t.dataset.id] = t; });
+    state.order.forEach(function(id) {
+      if (byId[id]) { tabsBox.appendChild(byId[id]); delete byId[id]; }
+    });
+    // Tabs opened after the last save keep their payload order at the end
+    Object.keys(byId).forEach(function(k) { tabsBox.appendChild(byId[k]); });
+  }
+  if (state.pinned) {
+    state.pinned.forEach(function(id) {
+      var t = getTabEl(id);
+      if (t) { pinnedTabs[id] = true; setTabPinned(t, true); }
+    });
+  }
+  if (state.pinPos) {
+    for (var k in state.pinPos) pinPos[k] = state.pinPos[k];
+  }
   if (state.tab != null && document.getElementById('panel-' + state.tab)) switchTab(state.tab);
   if (state.scrollY) {
     window.addEventListener('load', function() { window.scrollTo(0, state.scrollY); });
@@ -1459,7 +1750,12 @@ window.addEventListener('beforeunload', function() {
   try {
     var diffTabs = [];
     for (var id in diffModes) { if (diffModes[id]) diffTabs.push(parseInt(id, 10)); }
-    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({ tab: activeTabId, zoom: zoomLevel, diff: diffTabs, scrollY: window.scrollY }));
+    var order = [], pinnedIds = [];
+    Array.from(document.querySelectorAll('#tabs .tab')).forEach(function(t) {
+      order.push(parseInt(t.dataset.id, 10));
+      if (t.classList.contains('pinned')) pinnedIds.push(parseInt(t.dataset.id, 10));
+    });
+    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({ tab: activeTabId, zoom: zoomLevel, diff: diffTabs, scrollY: window.scrollY, order: order, pinned: pinnedIds, pinPos: pinPos }));
   } catch(e) {}
 });
 

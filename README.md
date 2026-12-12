@@ -14,9 +14,9 @@ A lightweight CLI tool that previews Markdown files in a native webview window w
 - **Print** — toolbar button or `Ctrl+P` / `Cmd+P` (macOS) prints only the active tab
 - **In-tab search** — press `/`, `Ctrl+F` or `Cmd+F` (macOS) to search, `Enter`/`F3` (with `Shift` to go back) to navigate matches
 - **Quick index** — press `Ctrl+Shift+A` for a live index of all tabs & headings; type to filter, `Enter`/click to jump
-- **Tab management** — switch tabs with `Ctrl+Tab`/`Ctrl+PgDown`, close with `Ctrl+W` or middle-click
+- **Tab management** — switch tabs with `Ctrl+Tab`/`Ctrl+PgDown`, close with `Ctrl+W` or middle-click; drag tabs to reorder, right-click a tab for move/pin/close options (pinned tabs stay compact at the far left, Chrome-style)
 - **Help dialog** — click the `?` toolbar button or press `Ctrl+?` to list all shortcuts
-- **Reload** — right-click → Reload re-renders all open tabs from disk, keeping the active tab, zoom and scroll position
+- **Reload** — right-click → Reload (or Reload in a tab's context menu) re-renders all open tabs from disk, keeping the active tab, zoom and scroll position
 - Background process — CLI returns immediately, process exits when window closes
 
 ## Requirements
@@ -94,3 +94,5 @@ md-viewer Makefile
 | `Ctrl+O` / `Cmd+O` | Open file in new tab (`Cmd+O` on macOS) |
 | `Ctrl+W`           | Close tab          |
 | Middle-click tab   | Close tab          |
+| Drag tab           | Reorder tabs       |
+| Right-click tab    | Move / pin / close / reload options |
